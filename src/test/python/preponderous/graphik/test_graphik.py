@@ -1526,24 +1526,22 @@ def test_draw_button_rejects_a_fractional_text_size(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "pos, painted, expect_call",
+    "box, pos, inside",
     [
-        # The box at (10.5, 10.5) sized 10.5 x 10.5 is painted over pixels
-        # 10..19 (each argument truncated), but the hit test compares the raw
-        # floats, so the clickable range on each axis is 11..20.
-        pytest.param((15, 15), True, True, id="interior"),
-        pytest.param((10, 15), True, False, id="painted_left_edge_not_clickable"),
-        pytest.param((15, 10), True, False, id="painted_top_edge_not_clickable"),
-        pytest.param((20, 15), False, True, id="unpainted_column_right_of_box_clickable"),
-        pytest.param((15, 20), False, True, id="unpainted_row_below_box_clickable"),
+        # Each argument is truncated separately. The box covers 10..19 on
+        # both axes, even though the unrounded position plus size is 21.
+        pytest.param((10.5, 10.5, 10.5, 10.5), (10, 15), True, id="left_edge"),
+        pytest.param((10.5, 10.5, 10.5, 10.5), (15, 10), True, id="top_edge"),
+        pytest.param((10.5, 10.5, 10.5, 10.5), (19, 19), True, id="bottom_right_corner"),
+        pytest.param((10.5, 10.5, 10.5, 10.5), (20, 15), False, id="just_right"),
+        pytest.param((10.5, 10.5, 10.5, 10.5), (15, 20), False, id="just_below"),
+        # Negative positions truncate toward zero, so -1.5 becomes -1.
+        pytest.param((-1.5, -1.5, 4, 4), (2, 2), True, id="negative_origin"),
+        pytest.param((10, 10, 0.8, 10), (10, 15), False, id="subpixel_width"),
+        pytest.param((10, 10, 10, 0.8), (15, 10), False, id="subpixel_height"),
     ],
 )
-def test_draw_button_with_fractional_bounds_hit_tests_the_unrounded_box(monkeypatch, pos, painted, expect_call):
-    # Characterizes current behavior: the documented "clickable region is
-    # exactly the drawn box" holds only for integer arguments. The painted
-    # box truncates each argument, while the hit test compares the mouse
-    # against the unrounded xpos..xpos + width, so the two drift apart by up
-    # to a pixel on each edge.
+def test_draw_button_hover_and_click_match_fractional_box_pixels(monkeypatch, box, pos, inside):
     graphik = _make_graphik((40, 40))
     display = graphik.getGameDisplay()
     display.fill(Graphik.black)
@@ -1552,13 +1550,10 @@ def test_draw_button_with_fractional_bounds_hit_tests_the_unrounded_box(monkeypa
     monkeypatch.setattr(pygame.mouse, "get_pressed", lambda: (1, 0, 0))
 
     # Empty label, so the label cannot paint over the pixels inspected below.
-    graphik.drawButton(10.5, 10.5, 10.5, 10.5, Graphik.blue, Graphik.white, 10, "", lambda: calls.append(True))
+    graphik.drawButton(*box, Graphik.blue, Graphik.white, 10, "", lambda: calls.append(True))
 
-    assert bool(calls) == expect_call
-    # The box takes the hover color exactly when the mouse is inside the hit
-    # region (expect_call), so a painted pixel is one of the two blues.
-    boxColor = BLUE_HOVER if expect_call else Graphik.blue
-    assert (_rgb(display, pos) == boxColor) == painted
+    assert calls == ([True] if inside else [])
+    assert _rgb(display, pos) == (BLUE_HOVER if inside else Graphik.black)
 
 
 def test_draw_button_draws_box_with_given_color():

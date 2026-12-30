@@ -266,13 +266,12 @@ class Graphik:
         ``xpos`` through ``xpos + width - 1`` horizontally, and ``ypos``
         through ``ypos + height - 1`` vertically. Buttons laid out edge to
         edge therefore share no clickable coordinate -- a boundary belongs to
-        the button whose left/top edge sits on it. This holds for integer
-        arguments: the box is painted with each argument truncated, but the
-        hit test uses the unrounded values, so fractional ones can shift the
-        clickable region up to a pixel from the drawn box on each edge.
+        the button whose left/top edge sits on it. Drawing, hovering and
+        clicking all truncate each position and size toward zero separately
+        before computing the edges.
 
         The hit test reads ``pygame.mouse.get_pos()``, which is relative to
-        the window, and compares it against ``(xpos, ypos)`` unchanged. The
+        the window, without adjusting for the surface's offset. The
         clickable region therefore only lines up with the drawn box when the
         instance is bound to the display itself (or another surface whose
         top-left sits at the window's origin). For a subsurface or an
@@ -321,13 +320,10 @@ class Graphik:
             mouseError = None
         except pygame.error as error:
             mouse, mouseError = None, error
-        # Half-open on both axes, matching the range pygame.draw.rect fills, so
-        # the clickable region is exactly the drawn one. A strict `> xpos` here
-        # would leave the painted left and top edge columns unclickable, and a
-        # closed `<= xpos + width` would let edge-to-edge buttons both claim
-        # their shared boundary.
-        hovering = mouse is not None and (
-            xpos <= mouse[0] < xpos + width and ypos <= mouse[1] < ypos + height)
+        # Use pygame.draw.rect's integer bounds for both hover and click.
+        # Adding the floats first can put the far edge a pixel too far out.
+        box = pygame.Rect(xpos, ypos, width, height)
+        hovering = mouse is not None and box.collidepoint(mouse)
 
         if hovering:
             # pygame.draw.rect reads an int as a pixel already mapped to the
